@@ -176,7 +176,7 @@ DATA.products.forEach((p) => {
 const has = (hay, w) => hay.includes(' ' + w);   // khớp từ đầu mỗi chữ: "y" không khớp giữa chữ "quy"
 
 $('#sub').textContent = `${DATA.products.length} sản phẩm · giá bán lẻ theo website · cập nhật ${DATA.date}`;
-$('#foot').innerHTML = `Dữ liệu lấy từ <a id="srcLink" target="_blank" rel="noopener">timelessgift.vn</a> ngày ${esc(DATA.date)}. Giá và tình trạng hàng có thể thay đổi, bấm “Xem trên website” để xem bản mới nhất.`
+$('#foot').innerHTML = `Dữ liệu lấy từ <a id="srcLink" target="_blank" rel="noopener">website</a> ngày ${esc(DATA.date)}. Giá và tình trạng hàng có thể thay đổi, bấm “Xem trên website” để xem bản mới nhất.`
   + (DATA.embedded ? '' : ' Ảnh tải trực tiếp từ website nên cần có mạng.');
 $('#srcLink').href = DATA.source;
 if (/^https?:/.test(location.protocol) && !/github\.io$/.test(location.hostname) && DATA.file) {   // chỉ hiện ở link xem trước; ẩn trên web CTV và khi mở file trong máy
