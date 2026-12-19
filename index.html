@@ -49,6 +49,10 @@ h1{margin:4px 0 2px;font-size:28px;font-weight:600;line-height:1.2}
 .card .why{margin-top:4px;background:#faf6ec;border:1px solid #eadfc4;border-radius:8px;padding:6px 8px;font-size:12px;line-height:1.4;color:#4a4030}
 .card .why b{color:var(--gold);font-weight:700}
 .card .why .dp{display:inline-block;background:#efe6cf;border-radius:999px;padding:0 7px;margin:2px 3px 0 0}
+.nlbar{margin:4px 0 6px;background:#fff;border:1.5px solid #e3d3a8;border-radius:12px;padding:10px 12px;font-size:14px;line-height:1.7}
+.nlbar .nk{color:var(--muted)}
+.nlbar b{color:var(--accent)}
+input[type=search]::-webkit-search-cancel-button{display:none;-webkit-appearance:none}
 mark{background:#ffe08a;color:inherit;border-radius:3px;padding:0 1px}
 .chips.sub .chip{padding:5px 12px;font-size:13px;background:transparent}
 .chips.sub .chip.on{background:var(--gold);border-color:var(--gold);color:#fff}
@@ -134,7 +138,7 @@ footer{max-width:1180px;margin:0 auto;padding:0 16px 40px;color:var(--muted);fon
 <div class="bar"><div class="bar-in">
   <div class="search">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-    <input id="q" type="search" placeholder="Tìm tên hàng hoặc nhu cầu: quà 20/11, tặng mẹ…" autocomplete="off" enterkeyhint="search">
+    <input id="q" type="search" placeholder="Gõ như khách hỏi: tặng vợ sinh nhật tầm 2 triệu" autocomplete="off" enterkeyhint="search">
     <button class="clear" id="clear" aria-label="Xóa tìm kiếm">×</button>
   </div>
   <div class="chips need" id="needs"></div>
@@ -247,14 +251,23 @@ function alts(words) { const core = words.filter((w) => !FILLER.has(w)); if (cor
 // Khớp ý tưởng: cả cụm nằm trong "hợp với"/"dịp"; chữ thường thì từng chữ khớp đầu từ cũng được (số như 8/3 phải đúng cụm)
 const ideaHit = (p, ws) => !!p.ideaKey && (p.ideaKey.includes(' ' + ws.join(' ') + ' ') || p.ideaKey.includes(' ' + ws.join(' ') + '|')
   || (!ws.some((w) => /\d/.test(w)) && ws.every((w) => has(p.ideaKey, w))));
-function markText(text, ws) {
-  return esc(text).split(/(\s+)/).map((t) => { const f = fold(t).replace(/[^a-z0-9]/g, ''); return f && ws.some((w) => w.length > 1 && f.startsWith(w)) ? `<mark>${t}</mark>` : t; }).join('');
+function markText(text, phrases) {   // tô vàng đúng cả cụm (vd "bạn gái", "sếp nữ"); chữ đơn ≥ 2 ký tự khớp đầu từ
+  const toks = esc(text).split(/(\s+)/), idx = [], f = [];
+  toks.forEach((t, i) => { if (t.trim()) { idx.push(i); f.push(fold(t).replace(/[^a-z0-9]/g, '')); } });
+  const on = new Set();
+  for (const ph of phrases) {
+    if (!ph.length) continue;
+    for (let i = 0; i + ph.length <= f.length; i++) {
+      const ok = ph.length === 1 ? ph[0].length > 1 && f[i].startsWith(ph[0]) && (f[i].length - ph[0].length < 2) : ph.every((w, k) => f[i + k] === w);
+      if (ok) for (let k = 0; k < ph.length; k++) on.add(idx[i + k]);
+    }
+  }
+  return toks.map((t, i) => on.has(i) ? `<mark>${t}</mark>` : t).join('');
 }
 function whyBox(p, wsList) {
   const i = p.ideas; if (!i) return '';
-  const all = wsList.flat();
   const dips = (i.dip || []).map((d) => { const f = ' ' + toWords(d).join(' ') + ' '; const on = wsList.some((ws) => f.includes(' ' + ws.join(' ') + ' ') || (!ws.some((w) => /\d/.test(w)) && ws.every((w) => f.includes(' ' + w)))); return `<span class="dp">${on ? `<mark>${esc(d)}</mark>` : esc(d)}</span>`; }).join('');
-  return `<span class="why"><b>Hợp với:</b> ${markText(i.hop_voi, all)}<br>${dips}</span>`;
+  return `<span class="why"><b>Hợp với:</b> ${markText(i.hop_voi, wsList)}<br>${dips}</span>`;
 }
 let curWords = [];
 let needQ = '';
@@ -279,7 +292,94 @@ function card(p) {
 }
 const section = (title, items) => `<h2 class="group-title serif">${esc(title)} <small>${items.length} sản phẩm</small></h2><div class="grid">${items.map(card).join('')}</div>`;
 
+/* ---- Hiểu câu hỏi của khách: "anh cần tặng vợ ngày sinh nhật, tầm 2 triệu" ---- */
+// [nhãn hiện ra, loại, các cách viết khách hay dùng (không dấu), các cụm cần có trong "Ý tưởng bán hàng" (không dấu)]
+const VOCAB = [
+  ['Vợ', 'Tặng', ['vo', 'ba xa'], ['vo', 'nguoi yeu', 'ban gai', 'phu nu', 'chi em']], ['Chồng', 'Tặng', ['chong', 'ong xa'], ['chong', 'nam', 'quy ong', 'ban trai', 'nguoi yeu']],
+  ['Người yêu', 'Tặng', ['nguoi yeu', 'ny'], ['nguoi yeu', 'ban gai', 'ban trai']],
+  ['Bạn gái', 'Tặng', ['ban gai'], ['ban gai', 'nguoi yeu', 'co gai', 'chi em']], ['Bạn trai', 'Tặng', ['ban trai'], ['ban trai', 'nguoi yeu', 'nam']],
+  ['Mẹ', 'Tặng', ['me', 'ma', 'me vo', 'me chong'], ['me', 'nguoi lon tuoi', 'phu nu trung nien']], ['Bố', 'Tặng', ['bo', 'cha', 'bo vo', 'bo chong'], ['bo', 'cha', 'father', 'nguoi lon tuoi', 'quy ong']],
+  ['Con gái', 'Tặng', ['con gai'], ['con gai', 'be gai']], ['Bé', 'Tặng', ['be', 'con nho', 'tre em', 'em be', 'chau'], ['be', 'tre em', 'tre nho']],
+  ['Sếp nữ', 'Tặng', ['sep nu'], ['sep nu', 'sep']], ['Sếp nam', 'Tặng', ['sep nam'], ['sep nam', 'sep']], ['Sếp', 'Tặng', ['sep'], ['sep']],
+  ['Thầy cô', 'Tặng', ['co giao', 'thay giao', 'thay co', 'giao vien', 'thay'], ['co giao', 'thay co', 'thay']],
+  ['Đồng nghiệp', 'Tặng', ['dong nghiep'], ['dong nghiep']], ['Đối tác', 'Tặng', ['doi tac', 'khach hang'], ['doi tac']],
+  ['Bạn bè', 'Tặng', ['ban be', 'ban than'], ['ban be', 'ban than']], ['Người lớn tuổi', 'Tặng', ['nguoi lon tuoi', 'ong ba', 'nguoi gia', 'ong', 'cu'], ['nguoi lon tuoi', 'ong ba', 'ong']],
+  ['Sinh nhật', 'Dịp', ['sinh nhat', 'sn', 'thoi noi'], ['sinh nhat']], ['Tết', 'Dịp', ['tet'], ['tet']],
+  ['8/3', 'Dịp', ['8 3', 'quoc te phu nu'], ['8 3']], ['20/10', 'Dịp', ['20 10', 'phu nu viet nam'], ['20 10']],
+  ['20/11', 'Dịp', ['20 11', 'nha giao'], ['20 11']], ['Tân gia', 'Dịp', ['tan gia', 'nha moi'], ['tan gia']],
+  ['Trung thu', 'Dịp', ['trung thu'], ['trung thu']], ['Noel', 'Dịp', ['noel', 'giang sinh'], ['noel', 'giang sinh']],
+  ['Valentine', 'Dịp', ['valentine', '14 2', 'le tinh nhan'], ['valentine']],
+  ['Kỷ niệm cưới', 'Dịp', ['ky niem ngay cuoi', 'ky niem cuoi', 'ngay cuoi'], ['ky niem ngay cuoi', 'ky niem']],
+  ['Kỷ niệm', 'Dịp', ['ky niem'], ['ky niem']], ['Tốt nghiệp', 'Dịp', ['tot nghiep', 'ra truong'], ['tot nghiep']],
+  ['Khai trương', 'Dịp', ['khai truong'], ['khai truong', 'doi tac']], ['Tri ân', 'Dịp', ['tri an', 'cam on'], ['tri an', 'cam on']],
+];
+const hasPhrase = (hay, ph) => (' ' + hay + ' ').replace(/\|/g, ' ').includes(' ' + ph + ' ');
+// Tiền: "2 triệu", "2tr", "1tr5", "1,5 triệu", "500k", "500 nghìn"
+function money2vnd(n, unit) { n = parseFloat(String(n).replace(',', '.')); return unit === 'k' ? n * 1e3 : n * 1e6; }
+function parseBudget(f) {   // f: câu đã bỏ dấu, chữ thường
+  const U = '(trieu|tr|cu|m|k|nghin|ngan)';
+  const num = (a, u, extra) => { u = /^(k|nghin|ngan)$/.test(u) ? 'k' : 'tr'; let v = money2vnd(a, u); if (extra) v += parseFloat('0.' + extra) * (u === 'k' ? 1e3 : 1e6); return v; };
+  const amt = `(\\d+(?:[.,]\\d+)?)\\s*${U}(\\d)?\\b`;
+  let m = f.match(new RegExp(`(?:tu\\s*)?(\\d+(?:[.,]\\d+)?)\\s*${U}?\\s*(?:-|den|toi)\\s*${amt}`));
+  if (m) { const u = m[2] || m[4]; return { min: num(m[1], u), max: num(m[3], m[4], m[5]) }; }
+  m = f.match(new RegExp(amt)); if (!m) return null;
+  const v = num(m[1], m[2], m[3]), before = f.slice(0, m.index);
+  if (/(duoi|khong qua|toi da|it hon|max|re hon)\s*$/.test(before)) return { min: 0, max: v };
+  if (/(tren|hon|toi thieu|it nhat|tu)\s*$/.test(before)) return { min: v, max: Infinity };
+  return { min: v * 0.6, max: v * 1.15, around: v };   // "tầm, khoảng 2 triệu"
+}
+function parseNeed(q) {
+  const f = ' ' + fold(q).replace(/[^a-z0-9.,\-]+/g, ' ').replace(/\s+/g, ' ') + ' ';
+  const fw = f.replace(/[.,\-]/g, ' ').replace(/\s+/g, ' ');
+  const budget = parseBudget(f.trim());
+  const found = []; let rest = fw;
+  for (const v of [...VOCAB].sort((a, b) => Math.max(...b[2].map((x) => x.length)) - Math.max(...a[2].map((x) => x.length)))) {
+    const hit = v[2].find((x) => rest.includes(' ' + x + ' '));
+    if (hit && !found.some((x) => x[0] === v[0])) { found.push(v); rest = rest.replace(' ' + hit + ' ', ' '); }
+  }
+  // Nhóm hàng khách nhắc tới ("khăn", "vòng tay"…)
+  const cats = []; const names = [];
+  DATA.tree.forEach((t) => { names.push([t.slug, t.name, 'tops']); t.subs.forEach((x) => names.push([x.slug, x.name, 'subs'])); });
+  names.sort((a, b) => b[1].length - a[1].length).forEach(([slug, name, key]) => {
+    const n = toWords(name).join(' '); if (n.length >= 3 && rest.includes(' ' + n + ' ')) { cats.push({ slug, name, key }); rest = rest.replace(' ' + n + ' ', ' '); }
+  });
+  const nWords = fw.trim().split(' ').length;
+  const active = !!budget || found.length >= 2 || (found.length >= 1 && (nWords >= 4 || cats.length > 0)) || (cats.length > 0 && nWords >= 4);
+  return { active, budget, found, cats };
+}
+function needSummary(n) {
+  const parts = n.found.map((v) => `<span class="nk">${v[1]}:</span> <b>${esc(v[0])}</b>`);
+  n.cats.forEach((c) => parts.push(`<span class="nk">Loại:</span> <b>${esc(c.name)}</b>`));
+  if (n.budget) { const b = n.budget; parts.push(`<span class="nk">Ngân sách:</span> <b>${b.max === Infinity ? 'từ ' + money(Math.round(b.min)) : b.min ? money(Math.round(b.min / 1e4) * 1e4) + ' – ' + money(Math.round(b.max / 1e4) * 1e4) : 'dưới ' + money(Math.round(b.max))}</b>`); }
+  return `<div class="nlbar">Hiểu nhu cầu khách: ${parts.join(' · ')}</div>`;
+}
+function renderNeed(n) {
+  const inCat = (p) => !n.cats.length || n.cats.some((c) => p[c.key].includes(c.slug));
+  const inBudget = (p) => !n.budget || (p.price && p.price >= n.budget.min && p.price <= n.budget.max);
+  const hitsOf = (p) => n.found.filter((v) => p.ideaKey && v[3].some((ph) => hasPhrase(p.ideaKey, ph)));
+  const wOf = (p) => n.found.reduce((sum, v) => sum + (p.ideaKey && hasPhrase(p.ideaKey, v[3][0]) ? 2 : p._h.includes(v) ? 1 : 0), 0);
+  const pool = DATA.products.filter((p) => (!selTop || p.tops.includes(selTop)) && (!selSub || p.subs.includes(selSub)) && inCat(p));
+  const near = (p) => n.budget && n.budget.around ? Math.abs(p.price - n.budget.around) : 0;
+  const sorter = (a, b) => b._h.length - a._h.length || b._w - a._w || (!a.price) - (!b.price) || near(a) - near(b) || a.price - b.price;
+  pool.forEach((p) => { p._h = hitsOf(p); p._w = wOf(p); p._why = !!p.ideas; });
+  const best = pool.filter((p) => inBudget(p) && p._h.length === n.found.length).sort(sorter);
+  const part = n.found.length ? pool.filter((p) => inBudget(p) && p._h.length > 0 && p._h.length < n.found.length).sort(sorter) : [];
+  const off = n.budget ? pool.filter((p) => !inBudget(p) && p.price && p._h.length === n.found.length)
+    .sort((a, b) => Math.abs(a.price - (n.budget.around || n.budget.max || n.budget.min)) - Math.abs(b.price - (n.budget.around || n.budget.max || n.budget.min))).slice(0, 8) : [];
+  curWords = n.found.flatMap((v) => v[3].map((ph) => ph.split(' ')));
+  let html = needSummary(n);
+  if (best.length) html += section('Gợi ý đúng nhu cầu', best);
+  if (part.length) html += section('Gần đúng (khớp một phần nhu cầu)', part);
+  if (off.length) html += section('Hợp nhu cầu nhưng giá ngoài tầm', off);
+  if (!best.length && !part.length && !off.length) html += '<div class="empty" style="display:block"><b>Chưa có sản phẩm khớp</b>Thử bỏ bớt điều kiện, ví dụ bỏ ngân sách hoặc dịp.</div>';
+  $('#list').innerHTML = html; fillImgs($('#list'));
+  $('#count').textContent = `${best.length} đúng nhu cầu` + (part.length ? ` · ${part.length} gần đúng` : '') + (off.length ? ` · ${off.length} ngoài tầm giá` : '');
+  $('#empty').style.display = 'none';
+}
+
 function render() {
+  const qv = $('#q').value;
+  if (!$('#sort').value && !needQ) { const n = parseNeed(qv); if (n.active) { $('#clear').style.display = 'block'; return renderNeed(n); } }
   const words = toWords($('#q').value);
   if (needQ && $('#q').value !== needQ) { needQ = ''; drawNeeds(); }
   $('#clear').style.display = words.length ? 'block' : 'none';
